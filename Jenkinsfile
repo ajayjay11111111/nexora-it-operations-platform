@@ -14,6 +14,7 @@ pipeline {
         DEPLOY_USER = 'nexora-deployer'
         DEPLOY_HOST = '192.168.1.12'
         SSH_KEY = '/var/jenkins_home/.ssh/nexora_deploy_key'
+        DOCKER_WORKSPACE = '/var/lib/docker/volumes/jenkins_home/_data/workspace/NEXORA-FRESH-CI-CD'
     }
 
     stages {
@@ -28,7 +29,7 @@ pipeline {
             steps {
                 sh '''
                     docker run --rm \
-                    -v "$WORKSPACE:/workspace" \
+                    -v "$DOCKER_WORKSPACE:/workspace" \
                     -w /workspace \
                     python:3.12-slim \
                     sh -c "pip install --no-cache-dir -r app/requirements.txt -r app/requirements-dev.txt && PYTHONPATH=app pytest -v"
@@ -42,12 +43,12 @@ pipeline {
                     docker build \
                     -t ${API_IMAGE}:${BUILD_NUMBER} \
                     -t ${API_IMAGE}:latest \
-                    -f app/Dockerfile app
+                    -f "$DOCKER_WORKSPACE/app/Dockerfile" "$DOCKER_WORKSPACE/app"
 
                     docker build \
                     -t ${FRONTEND_IMAGE}:${BUILD_NUMBER} \
                     -t ${FRONTEND_IMAGE}:latest \
-                    -f frontend/Dockerfile frontend
+                    -f "$DOCKER_WORKSPACE/frontend/Dockerfile" "$DOCKER_WORKSPACE/frontend"
                 '''
             }
         }
