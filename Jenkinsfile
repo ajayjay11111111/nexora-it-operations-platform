@@ -43,12 +43,12 @@ pipeline {
                     docker build \
                     -t ${API_IMAGE}:${BUILD_NUMBER} \
                     -t ${API_IMAGE}:latest \
-                    -f "$DOCKER_WORKSPACE/app/Dockerfile" "$DOCKER_WORKSPACE/app"
+                    -f "$WORKSPACE/app/Dockerfile" "$WORKSPACE/app"
 
                     docker build \
                     -t ${FRONTEND_IMAGE}:${BUILD_NUMBER} \
                     -t ${FRONTEND_IMAGE}:latest \
-                    -f "$DOCKER_WORKSPACE/frontend/Dockerfile" "$DOCKER_WORKSPACE/frontend"
+                    -f "$WORKSPACE/frontend/Dockerfile" "$WORKSPACE/frontend"
                 '''
             }
         }
