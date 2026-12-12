@@ -32,7 +32,7 @@ pipeline {
                     -v "$DOCKER_WORKSPACE:/workspace" \
                     -w /workspace \
                     python:3.12-slim \
-                    sh -c "pip install --no-cache-dir -r app/requirements.txt -r app/requirements-dev.txt && PYTHONPATH=app pytest -v"
+                    sh -c "pip install --no-cache-dir -r app/requirements.txt -r app/requirements-dev.txt && PYTHONPATH=. pytest -v"
                 '''
             }
         }
