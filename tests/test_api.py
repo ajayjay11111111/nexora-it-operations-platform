@@ -3,12 +3,55 @@ from unittest.mock import MagicMock
 import pytest
 
 from app import asset_api as api
+from app import auth as auth_module
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     api.app.config["TESTING"] = True
-    return api.app.test_client()
+    api.app.config["SECRET_KEY"] = "test-only-secret-key"
+
+    test_user = {
+        "user_id": 1,
+        "username": "test-admin",
+        "email": "test@example.invalid",
+        "full_name": "Test Admin",
+        "is_active": True,
+        "session_version": 1,
+        "role_name": "Admin",
+    }
+
+    monkeypatch.setattr(
+        auth_module, "get_current_user", lambda: test_user
+    )
+    monkeypatch.setattr(
+        auth_module, "get_permissions",
+        lambda user_id: {
+            "dashboard.view",
+            "assets.view", "assets.create", "assets.update", "assets.delete",
+            "incidents.view", "incidents.create", "incidents.update",
+            "audit.view", "users.view", "users.create", "users.update",
+            "users.deactivate", "roles.view", "roles.manage",
+        }
+    )
+
+    test_client = api.app.test_client()
+
+    with test_client.session_transaction() as sess:
+        sess["user_id"] = 1
+        sess["session_version"] = 1
+        sess["csrf_token"] = "test-csrf-token"
+
+    original_open = test_client.open
+
+    def authenticated_open(*args, **kwargs):
+        headers = dict(kwargs.pop("headers", {}) or {})
+        headers.setdefault("X-CSRF-Token", "test-csrf-token")
+        kwargs["headers"] = headers
+        return original_open(*args, **kwargs)
+
+    test_client.open = authenticated_open
+    return test_client
 
 
 def mock_database(monkeypatch):

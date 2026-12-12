@@ -10,6 +10,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY asset_api.py .
+COPY auth.py .
 
 EXPOSE 5000
 

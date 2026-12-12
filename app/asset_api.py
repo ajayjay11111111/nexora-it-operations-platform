@@ -1,10 +1,38 @@
 import os
 from datetime import date, datetime
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, session
 import mysql.connector
 from mysql.connector import Error
 
 app = Flask(__name__)
+
+# Secure session configuration. FLASK_SECRET_KEY must come from Kubernetes Secret.
+app.config.update(
+    SECRET_KEY=os.getenv("FLASK_SECRET_KEY"),
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true",
+    PERMANENT_SESSION_LIFETIME=__import__("datetime").timedelta(hours=8),
+)
+
+try:
+    from .auth import auth_bp, require_auth
+except ImportError:
+    from auth import auth_bp, require_auth
+app.register_blueprint(auth_bp)
+
+
+@app.before_request
+def protect_api_mutations_with_csrf():
+    if (
+        request.path.startswith("/api/")
+        and request.method in ("POST", "PUT", "PATCH", "DELETE")
+    ):
+        supplied = request.headers.get("X-CSRF-Token", "")
+        expected = session.get("csrf_token", "")
+        import secrets
+        if not expected or not secrets.compare_digest(supplied, expected):
+            return jsonify({"error": "Invalid CSRF token"}), 403
 
 def get_db():
     return mysql.connector.connect(
@@ -43,6 +71,7 @@ def health():
         return jsonify({"status": "unhealthy", "database": "unavailable"}), 503
 
 @app.get("/api/dashboard")
+@require_auth("dashboard.view")
 def dashboard():
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
@@ -76,6 +105,7 @@ def dashboard():
         conn.close()
 
 @app.get("/api/assets")
+@require_auth("assets.view")
 def list_assets():
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
@@ -87,6 +117,7 @@ def list_assets():
         conn.close()
 
 @app.post("/api/assets")
+@require_auth("assets.create")
 def create_asset():
     data = request.get_json(silent=True) or {}
 
@@ -125,6 +156,7 @@ def create_asset():
         conn.close()
 
 @app.get("/api/assets/<int:asset_id>")
+@require_auth("assets.view")
 def get_asset(asset_id):
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
@@ -139,6 +171,7 @@ def get_asset(asset_id):
         conn.close()
 
 @app.put("/api/assets/<int:asset_id>")
+@require_auth("assets.update")
 def update_asset(asset_id):
     data = request.get_json(silent=True) or {}
     allowed = [
@@ -175,6 +208,7 @@ def update_asset(asset_id):
         conn.close()
 
 @app.delete("/api/assets/<int:asset_id>")
+@require_auth("assets.delete")
 def delete_asset(asset_id):
     conn = get_db()
     cursor = conn.cursor()
@@ -197,6 +231,7 @@ def delete_asset(asset_id):
         conn.close()
 
 @app.get("/api/incidents")
+@require_auth("incidents.view")
 def list_incidents():
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
@@ -213,6 +248,7 @@ def list_incidents():
         conn.close()
 
 @app.post("/api/incidents")
+@require_auth("incidents.create")
 def create_incident():
     data = request.get_json(silent=True) or {}
     required = ["ticket_number", "title"]
@@ -247,6 +283,7 @@ def create_incident():
         conn.close()
 
 @app.put("/api/incidents/<int:incident_id>/status")
+@require_auth("incidents.update")
 def update_incident_status(incident_id):
     data = request.get_json(silent=True) or {}
     status = data.get("status")
@@ -286,6 +323,7 @@ def update_incident_status(incident_id):
         conn.close()
 
 @app.get("/api/audit-logs")
+@require_auth("audit.view")
 def list_audit_logs():
     conn = get_db()
     cursor = conn.cursor(dictionary=True)
