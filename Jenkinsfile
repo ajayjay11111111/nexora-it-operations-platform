@@ -107,6 +107,29 @@ pipeline {
             }
         }
 
+
+        stage('Application Health Verification') {
+            steps {
+                sh '''
+                    set -eu
+                    echo "========== NEXORA APPLICATION HEALTH =========="
+                    docker run --rm --network host curlimages/curl:8.12.1 \
+                        -fsS http://192.168.1.13:31650/ -o /dev/null
+                    echo "Frontend: HTTP 200"
+
+                    docker run --rm --network host curlimages/curl:8.12.1 \
+                        -fsS http://192.168.1.13:31650/health
+                    echo
+                    echo "API Health: HTTP 200"
+
+                    docker run --rm --network host curlimages/curl:8.12.1 \
+                        -fsS http://192.168.1.13:31650/api/auth/csrf -o /dev/null
+                    echo "Dashboard: HTTP 200"
+                    echo "========== ALL HEALTH CHECKS PASSED =========="
+                '''
+            }
+        }
+
         stage('Deployment Verification') {
             steps {
                 sh '''
