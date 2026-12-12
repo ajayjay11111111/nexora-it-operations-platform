@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexora | IT Operations Platform</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f1f5f9;color:#172033}
+header{background:#111827;color:white;padding:22px 30px}
+header h1{margin:0;font-size:25px}
+header p{margin:7px 0 0;color:#cbd5e1}
+nav{background:#1e293b;padding:14px 30px;display:flex;gap:25px;flex-wrap:wrap}
+nav a{color:white;text-decoration:none;font-weight:bold}
+main{padding:25px;max-width:1400px;margin:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px}
+.card,.panel{background:white;padding:20px;border-radius:10px;box-shadow:0 2px 8px #0000000d}
+.card small{color:#64748b}
+.card h2{font-size:30px;margin:12px 0}
+.panel{margin-top:22px;overflow:auto}
+h3{margin-top:0}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{text-align:left;padding:12px;border-bottom:1px solid #e2e8f0}
+th{background:#f8fafc}
+input,select,button{padding:10px;margin:5px;border:1px solid #cbd5e1;border-radius:6px}
+button{background:#1d4ed8;color:white;border:0;cursor:pointer}
+button:hover{background:#1e40af}
+.status{font-weight:bold}
+#message{margin:12px 0;color:#047857}
+@media(max-width:600px){main{padding:12px}header{padding:18px}}
+</style>
+</head>
+<body>
+<header>
+<h1>NEXORA</h1>
+<p>Enterprise IT Operations & Service Management Platform</p>
+</header>
+<nav>
+<a href="#dashboard">Dashboard</a>
+<a href="#assets">IT Assets</a>
+<a href="#incidents">Incidents</a>
+</nav>
+<main>
+<section id="dashboard">
+<h2>Operations Dashboard</h2>
+<div class="cards">
+<div class="card"><small>Total IT Assets</small><h2 id="totalAssets">-</h2></div>
+<div class="card"><small>Total Incidents</small><h2 id="totalIncidents">-</h2></div>
+<div class="card"><small>Open Incidents</small><h2 id="openIncidents">-</h2></div>
+<div class="card"><small>Assigned Assets</small><h2 id="assignedAssets">-</h2></div>
+</div>
+</section>
+
+<section class="panel" id="assets">
+<h3>IT Asset Inventory</h3>
+<form id="assetForm">
+<input name="asset_tag" placeholder="Asset Tag (NX-1001)" required>
+<input name="asset_name" placeholder="Asset Name" required>
+<select name="category" required>
+<option value="">Select Category</option>
+<option>Laptop</option><option>Desktop</option><option>Server</option>
+<option>Network</option><option>Storage</option><option>Other</option>
+</select>
+<input name="manufacturer" placeholder="Manufacturer">
+<input name="model" placeholder="Model">
+<input name="assigned_to" placeholder="Assigned To">
+<input name="department" placeholder="Department">
+<input name="location" placeholder="Location">
+<button type="submit">Register Asset</button>
+</form>
+<div id="message"></div>
+<table>
+<thead><tr><th>ID</th><th>Asset Tag</th><th>Name</th><th>Category</th><th>Assigned To</th><th>Status</th></tr></thead>
+<tbody id="assetRows"></tbody>
+</table>
+</section>
+
+<section class="panel" id="incidents">
+<h3>IT Incident Management</h3>
+<form id="incidentForm">
+<input name="ticket_number" placeholder="Ticket Number (INC-1001)" required>
+<input name="title" placeholder="Incident Title" required>
+<input name="requested_by" placeholder="Requested By">
+<input name="assigned_to" placeholder="Assigned To">
+<select name="priority">
+<option>Low</option><option selected>Medium</option>
+<option>High</option><option>Critical</option>
+</select>
+<button type="submit">Create Incident</button>
+</form>
+<table>
+<thead><tr><th>Ticket</th><th>Title</th><th>Priority</th><th>Status</th><th>Assigned To</th></tr></thead>
+<tbody id="incidentRows"></tbody>
+</table>
+</section>
+</main>
+
+<script>
+async function api(path,options={}){
+ const response=await fetch(path,{
+  ...options,
+  headers:{"Content-Type":"application/json",...(options.headers||{})}
+ });
+ const data=await response.json();
+ if(!response.ok) throw new Error(data.error||"API request failed");
+ return data;
+}
+
+async function loadDashboard(){
+ const data=await api("/api/dashboard");
+ document.getElementById("totalAssets").textContent=data.total_assets;
+ document.getElementById("totalIncidents").textContent=data.total_incidents;
+ document.getElementById("openIncidents").textContent=
+  (data.incident_status.find(x=>x.status==="Open")||{}).count||0;
+ document.getElementById("assignedAssets").textContent=
+  (data.asset_status.find(x=>x.status==="Assigned")||{}).count||0;
+}
+
+async function loadAssets(){
+ const assets=await api("/api/assets");
+ document.getElementById("assetRows").innerHTML=assets.map(a=>`
+ <tr><td>${a.asset_id}</td><td>${a.asset_tag}</td>
+ <td>${a.asset_name}</td><td>${a.category}</td>
+ <td>${a.assigned_to||"-"}</td><td>${a.status}</td></tr>`).join("");
+}
+
+async function loadIncidents(){
+ const incidents=await api("/api/incidents");
+ document.getElementById("incidentRows").innerHTML=incidents.map(i=>`
+ <tr><td>${i.ticket_number}</td><td>${i.title}</td>
+ <td>${i.priority}</td><td>${i.status}</td>
+ <td>${i.assigned_to||"-"}</td></tr>`).join("");
+}
+
+document.getElementById("assetForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ try{
+  const data=Object.fromEntries(new FormData(e.target));
+  await api("/api/assets",{method:"POST",body:JSON.stringify(data)});
+  document.getElementById("message").textContent="Asset registered successfully";
+  e.target.reset();
+  await refresh();
+ }catch(err){document.getElementById("message").textContent=err.message;}
+});
+
+document.getElementById("incidentForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ try{
+  const data=Object.fromEntries(new FormData(e.target));
+  await api("/api/incidents",{method:"POST",body:JSON.stringify(data)});
+  e.target.reset();
+  await refresh();
+ }catch(err){alert(err.message);}
+});
+
+async function refresh(){
+ await Promise.all([loadDashboard(),loadAssets(),loadIncidents()]);
+}
+
+refresh().catch(err=>{
+ document.getElementById("message").textContent="Backend connection: "+err.message;
+});
+</script>
+</body>
+</html>
